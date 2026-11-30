@@ -226,3 +226,20 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   background: rgba(40, 10, 20, 0.9);
   color: #ffb4b4;
 }
+
+/* ── Kaleidoscope draw mode ─────────────────────────────────────────────── */
+
+.icon-btn.active {
+  background: #4a4a8a;
+  border-color: #8a8aca;
+}
+.controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+/* Strokes are drawn on the canvas, so stop touch screens scrolling instead. */
+.canvas.draw-mode {
+  cursor: crosshair;
+  touch-action: none;
+}

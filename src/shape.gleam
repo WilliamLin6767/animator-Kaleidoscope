@@ -11,6 +11,14 @@ pub type Point {
 
 pub type Shape {
   Line(start: Point, end: Point)
+  // A line drawn in a fixed color: hue is a position on the color wheel, in
+  // degrees (0 is red, 120 is green, 240 is blue).
+  ColorLine(start: Point, end: Point, hue: Float)
+  // A shape that rotates around the center while the animation plays: speed 1
+  // turns 30 degrees per second, and a negative speed turns the other way.
+  Spin(shape: Shape, speed: Float)
+  // A shape whose hue shifts around the color wheel while the animation plays.
+  Cycle(shape: Shape)
 }
 
 pub type Path {

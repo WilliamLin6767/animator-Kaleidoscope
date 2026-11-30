@@ -93,4 +93,69 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
 }
 ",
   ),
+  #(
+    "snowflake",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let size = 100 + shape_slider
+  rainbow(spin(1, mirror(6, reflect(branch(size)))))
+}
+
+fn branch(size: Int) -> List(Path) {
+  [Path(Line(Point(0, 0), Point(0, 0 - size * 2)), 0, 20, 4), ..spikes(1, 4, size)]
+}
+
+fn spikes(i: Int, n: Int, size: Int) -> List(Path) {
+  case i > n {
+    True -> []
+    False -> {
+      let y = 0 - size * 2 * i / { n + 1 }
+      let len = size * { n + 1 - i } / n / 2
+      [
+        Path(Line(Point(0, y), Point(len, y - len)), 10 + i * 4, 18 + i * 4, 3),
+        ..spikes(i + 1, n, size)
+      ]
+    }
+  }
+}
+",
+  ),
+  #(
+    "mandala",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let n = 3 + shape_slider / 10
+  rainbow(mirror(12, petals(0, n)))
+}
+
+fn petals(i: Int, n: Int) -> List(Path) {
+  case i == n {
+    True -> []
+    False -> {
+      let r = 60 + i * 300 / n
+      [
+        Path(Line(Point(r, 0), Point(r + 40, 30)), i * 5, i * 5 + 10, 3),
+        Path(Line(Point(r + 40, 30), Point(r + 80, 0)), i * 5 + 5, i * 5 + 15, 3),
+        ..petals(i + 1, n)
+      ]
+    }
+  }
+}
+",
+  ),
+  #(
+    "pinwheel",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let blades = 4 + shape_slider / 20
+  let outer =
+    spin(2, mirror(blades, [
+      Path(ColorLine(Point(0, 0), Point(120, 280), 30), 0, 15, 6),
+      Path(ColorLine(Point(120, 280), Point(0, 300), 50), 15, 25, 6),
+    ]))
+  let inner =
+    rainbow(spin(0 - 1, mirror(blades * 2, reflect([
+      Path(Line(Point(0, 80), Point(60, 180)), 25, 40, 2),
+    ]))))
+  list.append(outer, inner)
+}
+",
+  ),
 ]

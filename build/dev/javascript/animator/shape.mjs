@@ -29,6 +29,49 @@ export const Shape$Line$0 = (value) => value.start;
 export const Shape$Line$end = (value) => value.end;
 export const Shape$Line$1 = (value) => value.end;
 
+export class ColorLine extends $CustomType {
+  constructor(start, end, hue) {
+    super();
+    this.start = start;
+    this.end = end;
+    this.hue = hue;
+  }
+}
+export const Shape$ColorLine = (start, end, hue) =>
+  new ColorLine(start, end, hue);
+export const Shape$isColorLine = (value) => value instanceof ColorLine;
+export const Shape$ColorLine$start = (value) => value.start;
+export const Shape$ColorLine$0 = (value) => value.start;
+export const Shape$ColorLine$end = (value) => value.end;
+export const Shape$ColorLine$1 = (value) => value.end;
+export const Shape$ColorLine$hue = (value) => value.hue;
+export const Shape$ColorLine$2 = (value) => value.hue;
+
+export class Spin extends $CustomType {
+  constructor(shape, speed) {
+    super();
+    this.shape = shape;
+    this.speed = speed;
+  }
+}
+export const Shape$Spin = (shape, speed) => new Spin(shape, speed);
+export const Shape$isSpin = (value) => value instanceof Spin;
+export const Shape$Spin$shape = (value) => value.shape;
+export const Shape$Spin$0 = (value) => value.shape;
+export const Shape$Spin$speed = (value) => value.speed;
+export const Shape$Spin$1 = (value) => value.speed;
+
+export class Cycle extends $CustomType {
+  constructor(shape) {
+    super();
+    this.shape = shape;
+  }
+}
+export const Shape$Cycle = (shape) => new Cycle(shape);
+export const Shape$isCycle = (value) => value instanceof Cycle;
+export const Shape$Cycle$shape = (value) => value.shape;
+export const Shape$Cycle$0 = (value) => value.shape;
+
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {
     super();

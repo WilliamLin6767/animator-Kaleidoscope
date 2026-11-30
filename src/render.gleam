@@ -1,6 +1,6 @@
 //// Convert each shape into a list of points called a RenderPath.
 
-import shape.{type Path, type Point, Line}
+import shape.{type Path, type Point, type Shape, ColorLine, Cycle, Line, Spin}
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
 /// polyline, stroke colour/width, and the start and end times (in tenths of a second)
@@ -13,6 +13,13 @@ pub type RenderPath {
     color: String,
     start: Float,
     end: Float,
+    // How fast the path turns around the center (1.0 is 30 degrees per second);
+    // 0.0 when it doesn't spin.
+    spin: Float,
+    // The path's own hue in degrees, or -1.0 to use color instead.
+    hue: Float,
+    // Whether the hue shifts around the color wheel over time.
+    cycle: Bool,
   )
 }
 
@@ -38,8 +45,30 @@ pub fn set_speed(rate: Float) -> Nil
 pub fn reset_clock() -> Nil
 
 pub fn render_path(path: Path, color: String) -> RenderPath {
-  case path.shape {
-    Line(a, b) ->
-      RenderPath([a, b], path.thickness, color, path.start, path.end)
+  let #(points, spin, hue, cycle) = flatten(path.shape, 0.0, -1.0, False)
+  RenderPath(
+    points,
+    path.thickness,
+    color,
+    path.start,
+    path.end,
+    spin,
+    hue,
+    cycle,
+  )
+}
+
+// A shape's points, with the spin, hue, and cycling of the wrappers around it.
+fn flatten(
+  s: Shape,
+  spin: Float,
+  hue: Float,
+  cycle: Bool,
+) -> #(List(Point), Float, Float, Bool) {
+  case s {
+    Line(a, b) -> #([a, b], spin, hue, cycle)
+    ColorLine(a, b, h) -> #([a, b], spin, h, cycle)
+    Spin(inner, speed) -> flatten(inner, spin +. speed, hue, cycle)
+    Cycle(inner) -> flatten(inner, spin, hue, True)
   }
 }

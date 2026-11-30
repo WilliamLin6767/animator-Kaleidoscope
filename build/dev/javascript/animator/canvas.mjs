@@ -16,11 +16,18 @@ let ctx = null;
 let drawing = null;
 let rate = 1; // a multiple of normal speed; negative plays the drawing backward
 let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
+// Seconds of motion for spinning and color-cycling paths. Unlike clock, it keeps
+// running after the drawing finishes, but it still follows the speed (rate).
+let motion = 0;
 let lastTs = 0;
 let running = false;
 let framesWithoutCanvas = 0;
 
 const TENTHS_PER_SECOND = 10;
+// A spin speed of 1 turns 30 degrees per second; a cycling hue moves 36 degrees
+// per second.
+const SPIN_DEGREES_PER_SECOND = 30;
+const HUE_DEGREES_PER_SECOND = 36;
 // How many frames (about 10 seconds' worth) to wait for the canvas to appear
 // before reporting that it hasn't.
 const MAX_FRAMES_WITHOUT_CANVAS = 600;
@@ -39,6 +46,9 @@ export function setDrawing(pathList) {
       color: p.color,
       start: p.start,
       end: p.end,
+      spin: p.spin,
+      hue: p.hue,
+      cycle: p.cycle,
     });
   }
   // Keep the current clock across drawing swaps: dragging the shape slider on an
@@ -86,6 +96,7 @@ function frame(ts) {
   // a finished drawing.
   clock += dt * rate * TENTHS_PER_SECOND;
   clock = clamp(clock, 0, drawing.endClock);
+  motion += dt * rate;
   render();
   requestAnimationFrame(frame);
 }
@@ -158,6 +169,15 @@ function penU(p) {
   return u < 0 ? 0 : u > 1 ? 1 : u;
 }
 
+// A path's stroke color: its own hue (shifted over time if it cycles), or the
+// app's color when it has none.
+function pathColor(p) {
+  if (p.hue < 0) return p.color;
+  const shift = p.cycle ? HUE_DEGREES_PER_SECOND * motion : 0;
+  const hue = (((p.hue + shift) % 360) + 360) % 360;
+  return `hsl(${hue}, 90%, 65%)`;
+}
+
 function clamp(x, lo, hi) {
   return x < lo ? lo : x > hi ? hi : x;
 }
@@ -171,6 +191,13 @@ function drawUpToU(p, u) {
   const segs = count - 1;
   const f = u * segs;
   const k = Math.min(segs, Math.floor(f));
+  if (p.spin !== 0) {
+    // Turn around the center, which the transform has put at (0, 0). This must
+    // come before the path is built, since a path keeps the transform it was
+    // built with.
+    ctx.save();
+    ctx.rotate((p.spin * SPIN_DEGREES_PER_SECOND * motion * Math.PI) / 180);
+  }
   ctx.beginPath();
   ctx.moveTo(pts[0], pts[1]);
   for (let i = 1; i <= k; i++) ctx.lineTo(pts[2 * i], pts[2 * i + 1]);
@@ -183,7 +210,8 @@ function drawUpToU(p, u) {
     ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
   }
   ctx.lineWidth = p.thickness;
-  ctx.strokeStyle = p.color;
+  ctx.strokeStyle = pathColor(p);
   ctx.stroke();
+  if (p.spin !== 0) ctx.restore();
 }
 

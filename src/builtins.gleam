@@ -18,6 +18,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
+import kaleidoscope
 import limits
 import mutable_dict
 
@@ -54,7 +55,7 @@ fn builtins() -> Bindings {
     int_cmp(">", fn(x, y) { x > y }),
     int_cmp("<=", fn(x, y) { x <= y }),
     int_cmp(">=", fn(x, y) { x >= y }),
-    ..list.append(constructors(), list_builtins())
+    ..list.flatten([constructors(), list_builtins(), kaleidoscope_builtins()])
   ])
 }
 
@@ -168,6 +169,133 @@ fn list_builtins() -> List(#(String, Value)) {
       }
     }),
   ]
+}
+
+// ── Kaleidoscope built-ins ──────────────────────────────────────────────────
+//
+// mirror, reflect, spin, and rainbow each take a list of Paths (or bare shapes)
+// and return a new list, so they nest in any order. The geometry is in
+// kaleidoscope.gleam; here it is applied to every Point inside a value, rounding
+// the results back to the language's integers. Spinning and color cycling happen
+// in the renderer: spin and rainbow wrap shapes in Spin and Cycle records that
+// draw passes along to it.
+
+fn kaleidoscope_builtins() -> List(#(String, Value)) {
+  [
+    builtin("mirror", 2, fn(args) {
+      case args {
+        [VInt(n), VList(xs)] if n > 0 -> {
+          limits.charge(n * list.length(xs))
+          Ok(
+            VList(
+              list.flat_map(kaleidoscope.range(0, n), fn(i) {
+                let degrees = kaleidoscope.wedge_angle(i, n)
+                list.map(
+                  xs,
+                  map_points(_, fn(x, y) { kaleidoscope.rotate(x, y, degrees) }),
+                )
+              }),
+            ),
+          )
+        }
+        _ -> expects("mirror", "a positive int and a list of paths")
+      }
+    }),
+    builtin("reflect", 1, fn(args) {
+      case args {
+        [VList(xs)] -> {
+          limits.charge(list.length(xs))
+          Ok(VList(list.append(xs, list.map(xs, reflect_value))))
+        }
+        _ -> expects("reflect", "a list of paths")
+      }
+    }),
+    builtin("spin", 2, fn(args) {
+      case args {
+        [VInt(speed), VList(xs)] -> {
+          limits.charge(list.length(xs))
+          Ok(VList(list.map(xs, spin_value(_, speed))))
+        }
+        _ -> expects("spin", "an int and a list of paths")
+      }
+    }),
+    builtin("rainbow", 1, fn(args) {
+      case args {
+        [VList(xs)] -> {
+          limits.charge(list.length(xs))
+          Ok(VList(list.map(xs, rainbow_value)))
+        }
+        _ -> expects("rainbow", "a list of paths")
+      }
+    }),
+  ]
+}
+
+// v with f applied to every Point inside it.
+fn map_points(v: Value, f: fn(Float, Float) -> #(Float, Float)) -> Value {
+  case v {
+    VData("Point", [VInt(x), VInt(y)]) -> {
+      let #(x2, y2) = f(int.to_float(x), int.to_float(y))
+      VData("Point", [
+        VInt(kaleidoscope.round(x2)),
+        VInt(kaleidoscope.round(y2)),
+      ])
+    }
+    VData(tag, fields) -> VData(tag, list.map(fields, map_points(_, f)))
+    other -> other
+  }
+}
+
+// v reflected across the vertical center line. A reflected spinning shape spins
+// the other way, so the reflection stays a mirror image as it turns.
+fn reflect_value(v: Value) -> Value {
+  case v {
+    VData("Spin", [inner, VInt(speed)]) ->
+      VData("Spin", [reflect_value(inner), VInt(0 - speed)])
+    VData("Point", _) -> map_points(v, kaleidoscope.reflect_point)
+    VData(tag, fields) -> VData(tag, list.map(fields, reflect_value))
+    other -> other
+  }
+}
+
+// A path's shape (or a bare shape) wrapped so that it spins at speed.
+fn spin_value(v: Value, speed: Int) -> Value {
+  case v {
+    VData("Path", [shape, ..rest]) ->
+      VData("Path", [VData("Spin", [shape, VInt(speed)]), ..rest])
+    VData(_, _) -> VData("Spin", [v, VInt(speed)])
+    other -> other
+  }
+}
+
+// Every line in v colored by its angle around the center, with its hue cycling.
+fn rainbow_value(v: Value) -> Value {
+  case v {
+    VData("Line", [a, b]) | VData("ColorLine", [a, b, _]) ->
+      case a, b {
+        VData("Point", [VInt(ax), VInt(ay)]),
+          VData("Point", [VInt(bx), VInt(by)])
+        -> {
+          let hue =
+            kaleidoscope.hue(
+              int.to_float(ax),
+              int.to_float(ay),
+              int.to_float(bx),
+              int.to_float(by),
+            )
+          VData("Cycle", [
+            VData("ColorLine", [a, b, VInt(kaleidoscope.round(hue))]),
+          ])
+        }
+        _, _ -> v
+      }
+    VData("Cycle", [inner]) -> rainbow_value(inner)
+    VData("Spin", [inner, speed]) ->
+      VData("Spin", [rainbow_value(inner), speed])
+    VData("Path", [shape, ..rest]) ->
+      VData("Path", [rainbow_value(shape), ..rest])
+    other -> other
+  }
 }
 
 // The type error a built-in reports for arguments of the wrong shape.

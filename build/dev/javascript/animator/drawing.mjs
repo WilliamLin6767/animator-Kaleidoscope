@@ -15,7 +15,7 @@ import {
 } from "./gleam.mjs";
 import * as $limits from "./limits.mjs";
 import * as $shape from "./shape.mjs";
-import { Line, Path, Point } from "./shape.mjs";
+import { ColorLine, Cycle, Line, Path, Point, Spin } from "./shape.mjs";
 
 function to_point(v) {
   if (v instanceof VData) {
@@ -59,25 +59,79 @@ function to_shape(v) {
     } else {
       let $1 = $.tail;
       if ($1 instanceof $Empty) {
-        return new Error(
-          new BadDrawing("a Path's shape must be a recognized shape"),
-        );
-      } else if ($1.tail instanceof $Empty && v.tag === "Line") {
-        let start = $.head;
-        let end = $1.head;
-        return $result.try$(
-          to_point(start),
-          (a) => {
-            return $result.try$(
-              to_point(end),
-              (b) => { return new Ok(new Line(a, b)); },
-            );
-          },
-        );
+        if (v.tag === "Cycle") {
+          let inner = $.head;
+          return $result.try$(
+            to_shape(inner),
+            (s) => { return new Ok(new Cycle(s)); },
+          );
+        } else {
+          return new Error(
+            new BadDrawing("a Path's shape must be a recognized shape"),
+          );
+        }
       } else {
-        return new Error(
-          new BadDrawing("a Path's shape must be a recognized shape"),
-        );
+        let $2 = $1.tail;
+        if ($2 instanceof $Empty) {
+          let $3 = v.tag;
+          if ($3 === "Line") {
+            let start = $.head;
+            let end = $1.head;
+            return $result.try$(
+              to_point(start),
+              (a) => {
+                return $result.try$(
+                  to_point(end),
+                  (b) => { return new Ok(new Line(a, b)); },
+                );
+              },
+            );
+          } else if ($3 === "Spin") {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let inner = $.head;
+              let speed = $4[0];
+              return $result.try$(
+                to_shape(inner),
+                (s) => { return new Ok(new Spin(s, $int.to_float(speed))); },
+              );
+            } else {
+              return new Error(
+                new BadDrawing("a Path's shape must be a recognized shape"),
+              );
+            }
+          } else {
+            return new Error(
+              new BadDrawing("a Path's shape must be a recognized shape"),
+            );
+          }
+        } else if ($2.tail instanceof $Empty) {
+          let $3 = $2.head;
+          if ($3 instanceof VInt && v.tag === "ColorLine") {
+            let start = $.head;
+            let end = $1.head;
+            let hue = $3[0];
+            return $result.try$(
+              to_point(start),
+              (a) => {
+                return $result.try$(
+                  to_point(end),
+                  (b) => {
+                    return new Ok(new ColorLine(a, b, $int.to_float(hue)));
+                  },
+                );
+              },
+            );
+          } else {
+            return new Error(
+              new BadDrawing("a Path's shape must be a recognized shape"),
+            );
+          }
+        } else {
+          return new Error(
+            new BadDrawing("a Path's shape must be a recognized shape"),
+          );
+        }
       }
     }
   } else {

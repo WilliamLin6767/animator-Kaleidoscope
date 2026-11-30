@@ -12,6 +12,7 @@ import gleam/int
 import gleam/json
 import gleam/list
 import gleam/result
+import kaleidoscope
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -20,7 +21,7 @@ import lustre/element/html
 import lustre/event
 import parser
 import render
-import shape.{type Path}
+import shape.{type Path, type Point, Line, Path, Point}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
@@ -44,6 +45,16 @@ const current_key = "animator-current"
 // The colour every path is stroked in.
 const path_color = "#e8d8b0"
 
+// Draw mode's strokes: how thick they are, the fewest and most wedges, and how
+// far (in canvas units) the pointer must move to add a point to a stroke.
+const stroke_thickness = 4.0
+
+const min_wedges = 2
+
+const max_wedges = 12
+
+const min_stroke_step = 4.0
+
 const default_code =
   "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
 
@@ -64,6 +75,14 @@ pub type Model {
     // The saved drawings (name and source), and the name of the one being edited.
     drawings: List(#(String, String)),
     current: String,
+    // Kaleidoscope draw mode: whether it's on, how many wedges each stroke is
+    // mirrored into, the finished strokes, the points of the stroke being drawn
+    // (most recent first), and whether the pointer is down drawing it.
+    draw_mode: Bool,
+    wedges: Int,
+    strokes: List(List(Point)),
+    stroke: List(Point),
+    stroking: Bool,
   )
 }
 
@@ -82,6 +101,15 @@ pub type Msg {
   SelectDrawing(String)
   NewDrawing
   CreateDrawing(String)
+
+  // Kaleidoscope draw mode
+  ToggleDrawMode
+  SetWedges(String)
+  ClearStrokes
+  // The pointer on the canvas, in canvas units: pressed, moved, and released.
+  StrokeStart(Float, Float)
+  StrokeMove(Float, Float)
+  StrokeEnd
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
@@ -106,6 +134,11 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       speed: 1.0,
       drawings: drawings,
       current: current,
+      draw_mode: False,
+      wedges: 6,
+      strokes: [],
+      stroke: [],
+      stroking: False,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
@@ -122,8 +155,20 @@ fn first_name(drawings: List(#(String, String))) -> String {
   }
 }
 
-// The saved library, or the example drawings when nothing (valid) is saved.
+// The saved library, or the example drawings when nothing (valid) is saved. Any
+// example missing from a saved library is added at the end, so that examples
+// added to the app reach browsers that saved a library before they existed.
 fn load_drawings() -> List(#(String, String)) {
+  let saved = load_saved_drawings()
+  list.append(
+    saved,
+    list.filter(examples.all, fn(example) {
+      result.is_error(list.key_find(saved, example.0))
+    }),
+  )
+}
+
+fn load_saved_drawings() -> List(#(String, String)) {
   let decoder = {
     use name <- decode.field("name", decode.string)
     use source <- decode.field("source", decode.string)
@@ -228,6 +273,100 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
             }
           }
       }
+
+    ToggleDrawMode ->
+      case model.draw_mode {
+        True -> {
+          let model =
+            Model(..model, draw_mode: False, stroke: [], stroking: False)
+          let #(model, draw) = redraw(model)
+          #(
+            model,
+            effect.batch([draw, effect.from(fn(_) { render.reset_clock() })]),
+          )
+        }
+        False -> {
+          let model = Model(..model, draw_mode: True)
+          #(model, show_strokes(model))
+        }
+      }
+
+    SetWedges(value) ->
+      case int.parse(value) {
+        Ok(n) -> {
+          let model =
+            Model(..model, wedges: int.clamp(n, min_wedges, max_wedges))
+          #(model, show_strokes(model))
+        }
+        Error(_) -> #(model, effect.none())
+      }
+
+    ClearStrokes -> {
+      let model = Model(..model, strokes: [], stroke: [], stroking: False)
+      #(model, show_strokes(model))
+    }
+
+    StrokeStart(x, y) -> {
+      let model = Model(..model, stroke: [Point(x, y)], stroking: True)
+      #(model, show_strokes(model))
+    }
+
+    StrokeMove(x, y) ->
+      case model.stroking, model.stroke {
+        True, [last, ..] -> {
+          let dx = x -. last.x
+          let dy = y -. last.y
+          case dx *. dx +. dy *. dy >=. min_stroke_step *. min_stroke_step {
+            True -> {
+              let model = Model(..model, stroke: [Point(x, y), ..model.stroke])
+              #(model, show_strokes(model))
+            }
+            False -> #(model, effect.none())
+          }
+        }
+        _, _ -> #(model, effect.none())
+      }
+
+    StrokeEnd ->
+      case model.stroke {
+        [] -> #(Model(..model, stroking: False), effect.none())
+        stroke -> #(
+          Model(
+            ..model,
+            strokes: [stroke, ..model.strokes],
+            stroke: [],
+            stroking: False,
+          ),
+          effect.none(),
+        )
+      }
+  }
+}
+
+// Send draw mode's strokes to the canvas: each one reflected across the center
+// line, mirrored into model.wedges wedges, and colored with cycling rainbow hues,
+// by the same rules as the reflect, mirror, and rainbow built-ins.
+fn show_strokes(model: Model) -> Effect(Msg) {
+  let paths =
+    [model.stroke, ..model.strokes]
+    |> list.flat_map(stroke_paths)
+    |> kaleidoscope.reflect
+    |> kaleidoscope.mirror(model.wedges, _)
+    |> kaleidoscope.rainbow
+    |> list.map(render.render_path(_, path_color))
+  effect.from(fn(_) { render.set_drawing(paths) })
+}
+
+// A stroke as paths that appear at once: one per segment, or a dot for a click.
+fn stroke_paths(stroke: List(Point)) -> List(Path) {
+  case stroke {
+    [] -> []
+    [p] -> [Path(Line(p, p), 0.0, 0.0, stroke_thickness)]
+    _ ->
+      list.window_by_2(stroke)
+      |> list.map(fn(pair) {
+        Path(Line(pair.0, pair.1), 0.0, 0.0, stroke_thickness)
+      })
   }
 }
 
@@ -252,17 +391,20 @@ fn open_drawing(model: Model, name: String) -> #(Model, Effect(Msg)) {
 }
 
 // Evaluate the current code at the current shape slider value, sending the
-// drawing to the canvas on success and recording the error otherwise.
+// drawing to the canvas on success and recording the error otherwise. In draw
+// mode the canvas shows the strokes instead, so the code's drawing waits until
+// draw mode is turned off.
 fn redraw(model: Model) -> #(Model, Effect(Msg)) {
-  case run_source(model.shape_slider, model.source) {
-    Ok(paths) -> {
+  case run_source(model.shape_slider, model.source), model.draw_mode {
+    Ok(_), True -> #(Model(..model, output: ""), effect.none())
+    Ok(paths), False -> {
       let render_paths = list.map(paths, render.render_path(_, path_color))
       #(
         Model(..model, output: ""),
         effect.from(fn(_) { render.set_drawing(render_paths) }),
       )
     }
-    Error(msg) -> #(Model(..model, output: msg), effect.none())
+    Error(msg), _ -> #(Model(..model, output: msg), effect.none())
   }
 }
 
@@ -299,13 +441,74 @@ fn view_anim(model: Model) -> Element(Msg) {
     view_controls(model),
     html.div([attr.class("canvas-area")], [
       view_reveal_code(model),
-      html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
-      case model.output {
-        "" -> element.none()
-        msg -> html.pre([attr.class("output error")], [html.text(msg)])
+      view_canvas(model),
+      case model.output, model.draw_mode {
+        "", _ | _, True -> element.none()
+        msg, False -> html.pre([attr.class("output error")], [html.text(msg)])
       },
     ]),
   ])
+}
+
+// The canvas the animation is drawn on. In draw mode, it also takes strokes.
+fn view_canvas(model: Model) -> Element(Msg) {
+  case model.draw_mode {
+    False -> html.canvas([attr.id("animation-canvas"), attr.class("canvas")])
+    True ->
+      html.canvas([
+        attr.id("animation-canvas"),
+        attr.class("canvas draw-mode"),
+        event.on("pointerdown", pointer_decoder(StrokeStart)),
+        case model.stroking {
+          True -> event.on("pointermove", pointer_decoder(StrokeMove))
+          False -> attr.none()
+        },
+        event.on("pointerup", decode.success(StrokeEnd)),
+        event.on("pointerleave", decode.success(StrokeEnd)),
+      ])
+  }
+}
+
+// A pointer event's position in canvas units: the canvas is 1000 units across,
+// with (0, 0) at its center.
+fn pointer_decoder(to_msg: fn(Float, Float) -> Msg) -> decode.Decoder(Msg) {
+  use x <- decode.field("offsetX", decode.float)
+  use y <- decode.field("offsetY", decode.float)
+  use width <- decode.subfield(["target", "clientWidth"], decode.float)
+  use height <- decode.subfield(["target", "clientHeight"], decode.float)
+  decode.success(to_msg(
+    x /. width *. 1000.0 -. 500.0,
+    y /. height *. 1000.0 -. 500.0,
+  ))
+}
+
+// Draw mode's controls: the number of wedges and a button that clears the strokes.
+fn view_draw_controls(model: Model) -> Element(Msg) {
+  case model.draw_mode {
+    False -> element.none()
+    True ->
+      html.span([attr.class("controls-group")], [
+        html.label([attr.class("control")], [
+          html.text("wedges " <> int.to_string(model.wedges)),
+          html.input([
+            attr.type_("range"),
+            attr.min(int.to_string(min_wedges)),
+            attr.max(int.to_string(max_wedges)),
+            attr.step("1"),
+            attr.value(int.to_string(model.wedges)),
+            event.on_input(SetWedges),
+          ]),
+        ]),
+        html.button(
+          [
+            attr.class("icon-btn"),
+            attr.attribute("title", "Clear the strokes"),
+            event.on_click(ClearStrokes),
+          ],
+          [html.text("Clear")],
+        ),
+      ])
+  }
 }
 
 // The bar above the canvas: the drawing library, the sliders, and replay.
@@ -361,6 +564,18 @@ fn view_controls(model: Model) -> Element(Msg) {
       ],
       [html.text("↺")],
     ),
+    html.button(
+      [
+        attr.class(case model.draw_mode {
+          True -> "icon-btn active"
+          False -> "icon-btn"
+        }),
+        attr.attribute("title", "Kaleidoscope draw mode"),
+        event.on_click(ToggleDrawMode),
+      ],
+      [html.text("✎ Draw")],
+    ),
+    view_draw_controls(model),
   ])
 }
 

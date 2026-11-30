@@ -9,7 +9,9 @@ import gleam/int
 import gleam/list
 import gleam/result
 import limits
-import shape.{type Path, type Point, type Shape, Line, Path, Point}
+import shape.{
+  type Path, type Point, type Shape, ColorLine, Cycle, Line, Path, Point, Spin,
+}
 
 /// Call the program's draw function on shape_slider, returning its list of
 /// paths or the evaluation error, so the app can show failures.
@@ -52,6 +54,20 @@ fn to_shape(v: Value) -> Result(Shape, EvalError) {
       use a <- result.try(to_point(start))
       use b <- result.try(to_point(end))
       Ok(Line(a, b))
+    }
+    VData("ColorLine", [start, end, VInt(hue)]) -> {
+      use a <- result.try(to_point(start))
+      use b <- result.try(to_point(end))
+      Ok(ColorLine(a, b, int.to_float(hue)))
+    }
+    // Made by the spin and rainbow built-ins.
+    VData("Spin", [inner, VInt(speed)]) -> {
+      use s <- result.try(to_shape(inner))
+      Ok(Spin(s, int.to_float(speed)))
+    }
+    VData("Cycle", [inner]) -> {
+      use s <- result.try(to_shape(inner))
+      Ok(Cycle(s))
     }
     _ -> Error(BadDrawing("a Path's shape must be a recognized shape"))
   }

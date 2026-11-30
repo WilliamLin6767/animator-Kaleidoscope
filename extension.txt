@@ -24,7 +24,9 @@ returns a new list, so they can be nested in any order:
 2. reflect(paths) keeps the original paths and adds a copy flipped across
    the vertical line through the center (x becomes -x). Using reflect
    inside mirror gives true kaleidoscope symmetry, where every wedge is a
-   mirror image of its neighbors instead of just a rotated copy.
+   mirror image of its neighbors instead of just a rotated copy. A
+   reflected copy of a spinning shape spins the opposite way, so the two
+   stay mirror images as they turn.
 
 3. spin(speed, paths) makes the paths rotate around the center while the
    animation plays. Speed 1 turns at 30 degrees per second (one full turn
@@ -64,7 +66,31 @@ cycle.
 New example drawings, in the drawing menu:
 
   snowflake: one branch with side spikes, reflected, mirrored 6 times,
-    spinning, and rainbow-colored.
-  mandala: a ring of lines whose count grows with the shape slider,
-    mirrored 12 times with cycling colors.
-  pinwheel: two groups of colored lines spinning in opposite directions.
+    spinning, and rainbow-colored. The shape slider makes it bigger.
+  mandala: a row of petals, mirrored 12 times with cycling colors. The
+    shape slider adds more petals.
+  pinwheel: orange and yellow ColorLine blades spinning one way, inside a
+    reflected rainbow ring spinning the other way. The shape slider adds
+    more blades.
+
+Kaleidoscope draw mode:
+
+The "Draw" button next to the other controls switches the canvas into
+draw mode, where you draw by hand instead of with code. Click and drag on
+the canvas to draw a freehand stroke. As you draw, the stroke is
+reflected across the center line, mirrored into N wedges around the
+center, and colored with rainbow hues that cycle over time. These are the
+same rules as reflect, mirror, and rainbow, applied by the same code.
+
+  - The "wedges" slider sets N, from 2 to 12 (6 at first). Changing it
+    redraws every stroke with the new number of wedges.
+  - The "Clear" button erases all the strokes.
+  - The speed slider still controls how fast the colors cycle, and 0
+    pauses them.
+  - Clicking without dragging draws a dot, which is mirrored too.
+
+Pressing "Draw" again goes back to code mode. Your code's drawing comes
+back and plays from the start, and the strokes are kept for the next time
+draw mode is turned on. Code mode works exactly as before: the editor, the
+drawing menu, and the shape slider all keep working, and any code you edit
+while in draw mode is saved and shown when you switch back.
