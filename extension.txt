@@ -1,0 +1,70 @@
+Extension: Kaleidoscope
+
+I'm adding a kaleidoscope system that turns any simple drawing into a
+symmetric, colorful, moving pattern. It adds four built-ins and one new
+shape. Point, Line, and Path are unchanged.
+
+New shape:
+
+  ColorLine(start: Point, end: Point, hue: Int) is a straight line drawn
+  in a fixed color. hue is a position on the color wheel from 0 to 359
+  (0 is red, 120 is green, 240 is blue). It can be used anywhere a Line
+  can, for example Path(ColorLine(Point(0, 0), Point(100, 0), 200), 0, 10, 3).
+  Without it, every line is drawn in the app's default color.
+
+New built-ins. Each takes a list of Paths (bare shapes also work) and
+returns a new list, so they can be nested in any order:
+
+1. mirror(n, paths) makes n copies of the paths, each rotated by 360/n
+   degrees around the center of the canvas (0, 0). So mirror(6, ...) turns
+   a single line into a six-pointed star. n must be a positive integer.
+   Anything else is a type error, reported like other built-ins' errors:
+   "mirror expects a positive int and a list of paths".
+
+2. reflect(paths) keeps the original paths and adds a copy flipped across
+   the vertical line through the center (x becomes -x). Using reflect
+   inside mirror gives true kaleidoscope symmetry, where every wedge is a
+   mirror image of its neighbors instead of just a rotated copy.
+
+3. spin(speed, paths) makes the paths rotate around the center while the
+   animation plays. Speed 1 turns at 30 degrees per second (one full turn
+   every 12 seconds), larger speeds turn faster, and negative speeds turn
+   the other way.
+
+4. rainbow(paths) colors each line by its angle around the center, so
+   every mirrored copy gets its own hue around the color wheel. The hues
+   then shift over time (36 degrees per second), so the colors cycle.
+
+How time works: draw functions don't receive the time. The draw function
+runs once whenever the code or the shape slider changes. spin and rainbow
+mark their shapes with how they should move, and the animator rotates and
+recolors them on every frame. This motion keeps going after every path has
+finished drawing in. It follows the speed slider: 0 pauses it and negative
+speeds run it backward.
+
+The rotation and reflection math is done on the points themselves (using
+x' = x cos t - y sin t and y' = x sin t + y cos t around the center). It
+works on every shape type, including ColorLine and shapes that are already
+spinning or cycling, so all four built-ins compose with each other and with
+existing drawings. Coordinates are integers in this language, so rotated
+points are rounded to the nearest whole unit.
+
+Example:
+
+  fn draw(shape_slider: Int) -> List(Path) {
+    rainbow(spin(1, mirror(8, reflect([
+      Path(Line(Point(0, 0), Point(120, 300)), 0, 20, 3),
+    ]))))
+  }
+
+This draws one line, reflects it, copies the pair into 8 wedges, colors
+each wedge a different hue, and spins the whole pattern while its colors
+cycle.
+
+New example drawings, in the drawing menu:
+
+  snowflake: one branch with side spikes, reflected, mirrored 6 times,
+    spinning, and rainbow-colored.
+  mandala: a ring of lines whose count grows with the shape slider,
+    mirrored 12 times with cycling colors.
+  pinwheel: two groups of colored lines spinning in opposite directions.
